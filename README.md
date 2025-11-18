@@ -13,7 +13,7 @@ The objective is :
 
 ***
 
-## 🛠️ Methodology Overview
+## Methodology Overview
 
 The system operates in three sequential phases:
 

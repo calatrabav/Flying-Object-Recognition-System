@@ -35,7 +35,7 @@ The system operates in three sequential phases:
 
 ***
 
-## 📚 Dataset
+## Dataset
 
 | Dataset | PASCAL VOC 2012 |
 | :--- | :--- |

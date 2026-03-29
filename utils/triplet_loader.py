@@ -1,6 +1,15 @@
+import sys
+from pathlib import Path
+
+# Add parent directory to path for imports to work when running directly
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).parent.parent))
+
 import torch
 from torch.utils.data import DataLoader, Dataset
 from utils.triplet_sampler import generate_triplets
+import config
+
 
 class TripletDataset(Dataset):
     def __init__(self, subset, triplets):
@@ -19,6 +28,20 @@ class TripletDataset(Dataset):
         
         return anchor_img, pos_img, neg_img
 
+
+class BatchDataset(Dataset):
+    """Wrapper around a Subset or Dataset to return (image, label) pairs for online mining."""
+    def __init__(self, subset):
+        self.subset = subset
+
+    def __len__(self):
+        return len(self.subset)
+
+    def __getitem__(self, idx):
+        img, label = self.subset[idx]
+        return img, label
+
+
 def get_labels_from_subset(subset):
     """Helper to extract labels from possibly nested Subsets without loading images."""
     indices = list(range(len(subset)))
@@ -33,14 +56,37 @@ def get_labels_from_subset(subset):
         # Fallback
         return [subset[i][1] for i in range(len(subset))]
 
-def prepare_triplet_loader(subset, batch_size=32):
-    # Extract labels from the subset efficiently
+def prepare_triplet_loader(subset, batch_size=32, mode='offline'):
+    """
+    Prepare a DataLoader for triplet training.
+
+    Modes:
+      - 'offline': pre-generate triplets and return a DataLoader yielding (anchor, pos, neg)
+      - 'online' : return a standard DataLoader yielding batches of (images, labels) so
+                   training code can compute embeddings and perform batch-hard mining.
+    """
+    if mode == 'online':
+        batch_dataset = BatchDataset(subset)
+        return DataLoader(
+            batch_dataset,
+            batch_size=batch_size,
+            shuffle=True,
+            num_workers=config.NUM_WORKERS,
+            pin_memory=True,
+            persistent_workers=config.PERSISTENT_WORKERS,
+            prefetch_factor=config.PREFETCH_FACTOR,
+        )
+
+    # offline (default) behaviour
     labels = get_labels_from_subset(subset)
-    
-    # Generate triplet indices (0 to len(subset)-1)
     triplets_indices = generate_triplets(labels)
-    
-    # Create dataset wrapped around the subset
     triplet_dataset = TripletDataset(subset, triplets_indices)
-    
-    return DataLoader(triplet_dataset, batch_size=batch_size, shuffle=True)
+    return DataLoader(
+        triplet_dataset,
+        batch_size=batch_size,
+        shuffle=True,
+        num_workers=config.NUM_WORKERS,
+        pin_memory=True,
+        persistent_workers=config.PERSISTENT_WORKERS,
+        prefetch_factor=config.PREFETCH_FACTOR,
+    )
